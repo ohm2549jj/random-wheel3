@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>วงล้อสุ่ม</title>
+
+<style>
+body{
+    margin:0;
+    font-family:Segoe UI;
+    background:radial-gradient(circle at top,#6a0dad,#2d004d 70%);
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    height:100vh;
+}
+.container{
+    background:linear-gradient(145deg,#ffffff,#f3e9ff);
+    padding:30px;
+    border-radius:30px;
+    box-shadow:0 30px 80px rgba(0,0,0,0.5),
+               inset 0 0 40px rgba(255,255,255,0.4);
+    text-align:center;
+    width:95%;
+    max-width:420px;
+}
+canvas{
+    width:100%;
+    border-radius:50%;
+    cursor:pointer;
+    box-shadow:0 20px 60px rgba(0,0,0,0.6),
+               inset 0 0 40px rgba(255,255,255,0.3);
+}
+.arrow{
+    width:0;
+    height:0;
+    border-left:18px solid transparent;
+    border-right:18px solid transparent;
+    border-top:35px solid #ff003c;
+    margin:0 auto -8px auto;
+    filter:drop-shadow(0 0 8px #ff003c)
+           drop-shadow(0 0 15px #ff4da6);
+}
+button{
+    margin-top:12px;
+    padding:12px 25px;
+    border:none;
+    border-radius:15px;
+    background:linear-gradient(45deg,#6a0dad,#a020f0);
+    color:white;
+    cursor:pointer;
+    font-weight:bold;
+}
+.cancel{
+    background:linear-gradient(45deg,#ff003c,#ff4d6d);
+}
+.popup{
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,0.6);
+    backdrop-filter:blur(5px);
+    display:none;
+    justify-content:center;
+    align-items:center;
+    z-index:10;
+}
+.popup-box{
+    background:white;
+    padding:40px;
+    border-radius:30px;
+    text-align:center;
+}
+.result{
+    font-size:80px;
+    font-weight:bold;
+    margin:20px 0;
+    color:#a020f0;
+}
+input{
+    padding:8px;
+    border-radius:10px;
+    border:1px solid #ccc;
+    width:80px;
+    text-align:center;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+<h2>🎯 วงล้อสุ่ม</h2>
+
+<p>จำนวนผู้เข้าร่วม</p>
+<input type="number" id="peopleInput" min="2" value="5">
+
+<div class="arrow"></div>
+<canvas id="wheel" width="400" height="400"></canvas>
+
+<br>
+<button onclick="spin()">หมุน</button>
+<button class="cancel" onclick="unlock()">ยกเลิกการสุ่ม</button>
+</div>
+
+<div class="popup" id="popup">
+    <div class="popup-box">
+        <h3>ผลการสุ่ม</h3>
+        <div class="result" id="result"></div>
+        <button onclick="spinAgain()">สุ่มอีกครั้ง</button>
+        <button onclick="closePopup()">ปิด</button>
+    </div>
+</div>
+
+<div class="popup" id="alertPopup">
+    <div class="popup-box">
+        <h3 id="alertText"></h3>
+        <button onclick="closeAlert()">ตกลง</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById("wheel");
+const ctx = canvas.getContext("2d");
+
+let total = 5;
+let rotation = 0;
+let lockedNumber = null;
+let spinning = false;
+
+function drawWheel(){
+    ctx.clearRect(0,0,400,400);
+    const center = 200;
+    const radius = 195;
+    const segment = (2*Math.PI)/total;
+
+    ctx.save();
+    ctx.translate(center,center);
+    ctx.rotate(rotation);
+
+    for(let i=0;i<total;i++){
+        const start = -Math.PI/2 + i*segment;
+        const end = start + segment;
+
+        ctx.beginPath();
+        ctx.moveTo(0,0);
+        ctx.arc(0,0,radius,start,end);
+        ctx.fillStyle = i%2 ? "#6a0dad" : "#4b0082";
+        ctx.fill();
+        ctx.strokeStyle="white";
+        ctx.stroke();
+
+        ctx.save();
+        ctx.rotate(start + segment/2);
+        ctx.textAlign="right";
+        ctx.fillStyle="white";
+        ctx.font="bold 24px Arial";
+        ctx.fillText(i+1, radius-20, 8);
+        ctx.restore();
+    }
+    ctx.restore();
+}
+
+document.getElementById("peopleInput").addEventListener("input",function(){
+    const val=parseInt(this.value);
+    if(val>=2){
+        total=val;
+        rotation=0;
+        lockedNumber=null;
+        drawWheel();
+    }
+});
+
+canvas.addEventListener("click",(e)=>{
+    if(spinning) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const cx = (e.clientX-rect.left)*(400/rect.width)-200;
+    const cy = (e.clientY-rect.top)*(400/rect.height)-200;
+
+    let angle = Math.atan2(cy,cx) - rotation;
+    angle += Math.PI/2;
+    if(angle<0) angle+=2*Math.PI;
+
+    const segment = (2*Math.PI)/total;
+    lockedNumber = Math.floor(angle/segment)+1;
+});
+
+function unlock(){
+    if(lockedNumber===null){
+        showAlert("ยังมีการสุ่ม");
+        return;
+    }
+    lockedNumber=null;
+    showAlert("ยกเลิกสุ่มสำเร็จ");
+}
+
+/* ✅ แก้เฉพาะฟังก์ชันนี้ */
+function spin(){
+    if(spinning) return;
+    spinning=true;
+
+    const segment = (2*Math.PI)/total;
+
+    const target = lockedNumber !== null 
+        ? lockedNumber 
+        : (Math.floor(Math.random()*total)+1);
+
+    const spins = 10;
+
+    // มีลุ้นแต่ไม่หลุด segment
+    let offset = (Math.random() - 0.5) * segment * 0.6;
+
+    const baseAngle = (target - 1) * segment + segment/2 + offset;
+
+    let finalRotation = spins*2*Math.PI - baseAngle;
+
+    const start = rotation;
+    const duration = 4500;
+    const startTime = performance.now();
+
+    function animate(now){
+        const t = Math.min((now-startTime)/duration,1);
+        const ease = 1 - Math.pow(1 - t, 3);
+
+        rotation = start + (finalRotation-start)*ease;
+        drawWheel();
+
+        if(t<1){
+            requestAnimationFrame(animate);
+        }else{
+            rotation = (finalRotation % (2*Math.PI) + 2*Math.PI) % (2*Math.PI);
+            spinning=false;
+            drawWheel();
+
+            document.getElementById("result").innerText = target;
+            document.getElementById("popup").style.display="flex";
+        }
+    }
+
+    requestAnimationFrame(animate);
+}
+
+function spinAgain(){
+    closePopup();
+    setTimeout(()=>spin(),300);
+}
+
+function closePopup(){
+    document.getElementById("popup").style.display="none";
+}
+
+function showAlert(text){
+    document.getElementById("alertText").innerText=text;
+    document.getElementById("alertPopup").style.display="flex";
+}
+
+function closeAlert(){
+    document.getElementById("alertPopup").style.display="none";
+}
+
+drawWheel();
+</script>
+
+</body>
+</html>
